@@ -26,6 +26,11 @@ services:
       SPRING_DATASOURCE_USERNAME: saas_user
       SPRING_DATASOURCE_PASSWORD: saas_password
       SPRING_PROFILES_ACTIVE: docker
+      # Troque em qualquer ambiente real (mín. 32 caracteres)
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+      # Primeiro administrador da plataforma (criado só se ainda não existir nenhum)
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-root}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-change-me-please}
     depends_on:
       db:
         condition: service_healthy
