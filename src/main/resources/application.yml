@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: AWOS
+  datasource:
+    url: jdbc:postgresql://localhost:5432/saas_db
+    username: saas_user
+    password: saas_password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        multi_tenant_connection_provider: com.portfolio.awossaas.multitenancy.SchemaMultiTenantConnectionProvider
+        tenant_identifier_resolver: com.portfolio.awossaas.multitenancy.TenantIdentifierResolver
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    schemas: public
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
