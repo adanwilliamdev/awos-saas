@@ -7,13 +7,18 @@ spring:
     password: saas_password
     driver-class-name: org.postgresql.Driver
   jpa:
+    # Sessões são abertas dentro de @Transactional, depois do tenant ser resolvido.
+    open-in-view: false
     hibernate:
-      ddl-auto: validate
+      # "validate" não funciona aqui: no boot o Hibernate olha só o schema public,
+      # onde as tabelas dos tenants (ex.: projects) não existem. O schema é
+      # controlado pelo Flyway (db/migration = public, db/tenant = um por tenant).
+      ddl-auto: none
     properties:
       hibernate:
         format_sql: true
-        multi_tenant_connection_provider: com.portfolio.awossaas.multitenancy.SchemaMultiTenantConnectionProvider
-        tenant_identifier_resolver: com.portfolio.awossaas.multitenancy.TenantIdentifierResolver
+        # multi_tenant_connection_provider / tenant_identifier_resolver são
+        # registrados como beans em MultiTenancyConfig.
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -28,3 +33,17 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+
+app:
+  security:
+    jwt:
+      # Mínimo 32 caracteres. SEMPRE sobrescreva em produção (env JWT_SECRET).
+      secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+      expiration: 60m
+  tenants:
+    # Aplica db/tenant/* em todos os schemas existentes quando a aplicação sobe.
+    migrate-on-startup: true
+  bootstrap:
+    # Se preenchidos e ainda não houver PLATFORM_ADMIN, ele é criado no boot.
+    admin-username: ${BOOTSTRAP_ADMIN_USERNAME:}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
