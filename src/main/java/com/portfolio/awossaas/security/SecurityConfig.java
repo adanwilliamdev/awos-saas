@@ -1,7 +1,7 @@
 package com.portfolio.awossaas.security;
 
 import com.portfolio.awossaas.multitenancy.TenantFilter;
-import com.portfolio.awossaas.tenant.TenantRepository;
+import com.portfolio.awossaas.tenant.TenantDirectory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,15 +20,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableMethodSecurity
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, RefreshTokenProperties.class})
 public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             JwtService jwtService,
-                                            TenantRepository tenantRepository) throws Exception {
+                                            TenantDirectory tenantDirectory) throws Exception {
         JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtService);
-        TenantFilter tenantFilter = new TenantFilter(tenantRepository);
+        TenantFilter tenantFilter = new TenantFilter(tenantDirectory);
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
