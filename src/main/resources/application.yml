@@ -28,6 +28,11 @@ spring:
 server:
   port: 8080
 
+logging:
+  pattern:
+    # requestId (RequestIdFilter) | slug do tenant | id do usuário (TenantFilter); vazios em rotas públicas
+    level: "%5p [%X{requestId:-}|%X{tenant:-}|%X{user:-}]"
+
 management:
   endpoints:
     web:
@@ -51,6 +56,9 @@ app:
     migrate-on-startup: true
     # Cache do lookup de tenant feito a cada requisição (0s desliga).
     cache-ttl: 5s
+    # Reservas de slug com provisioning=true mais velhas que isso são consideradas cadastros
+    # interrompidos e removidas (schema + linha) pelo ProvisioningReaper.
+    provisioning-timeout: 15m
   rate-limit:
     # Limite por IP (em memória, por instância) nos endpoints públicos de autenticação.
     # Atrás de proxy/load balancer configure server.forward-headers-strategy=native,
