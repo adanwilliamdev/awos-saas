@@ -32,6 +32,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, message);
     }
 
+    /** 402: o plano do tenant não permite a operação (limite atingido). */
+    public static ApiException planLimit(String message) {
+        return new ApiException(HttpStatus.PAYMENT_REQUIRED, message);
+    }
+
     public static ApiException conflict(String message) {
         return new ApiException(HttpStatus.CONFLICT, message);
     }
