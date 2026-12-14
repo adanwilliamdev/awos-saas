@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BootstrapAdminRunner implements ApplicationRunner {
 
+    private static final int MIN_PASSWORD_LENGTH = 12;
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -39,6 +41,10 @@ public class BootstrapAdminRunner implements ApplicationRunner {
         if (userRepository.existsByUsername(username)) {
             log.warn("Bootstrap admin skipped: username [{}] already exists", username);
             return;
+        }
+        if (password.length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalStateException("app.bootstrap.admin-password must have at least "
+                    + MIN_PASSWORD_LENGTH + " characters (BOOTSTRAP_ADMIN_PASSWORD)");
         }
         User admin = new User();
         admin.setUsername(username);
