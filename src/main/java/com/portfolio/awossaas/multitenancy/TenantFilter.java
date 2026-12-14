@@ -7,6 +7,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,6 +31,8 @@ import java.util.Optional;
 public class TenantFilter extends OncePerRequestFilter {
 
     public static final String TENANT_HEADER = "X-Tenant-ID";
+    public static final String MDC_TENANT = "tenant";
+    public static final String MDC_USER = "user";
 
     private final TenantDirectory tenantDirectory;
 
@@ -43,6 +46,7 @@ public class TenantFilter extends OncePerRequestFilter {
         try {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication != null && authentication.getPrincipal() instanceof AuthenticatedUser user) {
+                MDC.put(MDC_USER, user.userId().toString());
                 String header = request.getHeader(TENANT_HEADER);
                 header = (header == null || header.isBlank()) ? null : header.trim();
 
@@ -65,11 +69,14 @@ public class TenantFilter extends OncePerRequestFilter {
                         return;
                     }
                     TenantContext.setTenantId(tenant.get().getSchemaName());
+                    MDC.put(MDC_TENANT, tenant.get().getSlug());
                 }
             }
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();
+            MDC.remove(MDC_TENANT);
+            MDC.remove(MDC_USER);
         }
     }
 
