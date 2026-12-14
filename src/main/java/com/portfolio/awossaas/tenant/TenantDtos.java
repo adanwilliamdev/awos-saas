@@ -21,12 +21,22 @@ public final class TenantDtos {
             @NotBlank @Size(min = 8, max = 72) String adminPassword) {
     }
 
-    public record TenantResponse(UUID id, String name, String slug, boolean active, Instant createdAt) {
+    public record TenantResponse(UUID id, String name, String slug, boolean active, Instant createdAt, Plan plan) {
         public static TenantResponse from(Tenant t) {
-            return new TenantResponse(t.getId(), t.getName(), t.getSlug(), t.isActive(), t.getCreatedAt());
+            return new TenantResponse(t.getId(), t.getName(), t.getSlug(), t.isActive(), t.getCreatedAt(), t.getPlan());
         }
     }
 
     public record UpdateTenantStatusRequest(@NotNull Boolean active) {
+    }
+
+    public record UpdateTenantPlanRequest(@NotNull Plan plan) {
+    }
+
+    /** limit = -1 significa ilimitado. */
+    public record UsageItem(long used, int limit) {
+    }
+
+    public record TenantUsageResponse(String name, String slug, Plan plan, UsageItem users, UsageItem projects) {
     }
 }
