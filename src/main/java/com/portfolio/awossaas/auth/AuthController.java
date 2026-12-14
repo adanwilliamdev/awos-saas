@@ -31,6 +31,25 @@ public class AuthController {
         return authService.login(request);
     }
 
+    /** Rotação: devolve novo access token + novo refresh token e invalida o apresentado. */
+    @PostMapping("/api/auth/refresh")
+    public AuthDtos.TokenResponse refresh(@Valid @RequestBody AuthDtos.RefreshRequest request) {
+        return authService.refresh(request);
+    }
+
+    @PostMapping("/api/auth/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody AuthDtos.RefreshRequest request) {
+        authService.logout(request);
+    }
+
+    @PostMapping("/api/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@AuthenticationPrincipal AuthenticatedUser user,
+                               @Valid @RequestBody AuthDtos.ChangePasswordRequest request) {
+        authService.changePassword(user, request);
+    }
+
     @GetMapping("/api/me")
     public AuthDtos.CurrentUserResponse me(@AuthenticationPrincipal AuthenticatedUser user) {
         return new AuthDtos.CurrentUserResponse(user.userId(), user.username(), user.role(), user.tenantSlug());
