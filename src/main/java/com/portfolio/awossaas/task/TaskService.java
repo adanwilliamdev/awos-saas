@@ -12,10 +12,10 @@ import com.portfolio.awossaas.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Service
@@ -31,27 +31,17 @@ public class TaskService {
     private final AuditService auditService;
 
     @Transactional(readOnly = true)
-    public Page<Task> listByProject(UUID projectId, TaskStatus status, UUID assigneeId, Pageable pageable) {
+    public Page<Task> listByProject(TaskSpecs.Filter filter, Pageable pageable) {
         TenantContext.requireTenantId();
-        requireProject(projectId);
-        Specification<Task> spec = (root, query, cb) -> cb.equal(root.get("projectId"), projectId);
-        if (status != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
-        }
-        if (assigneeId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("assigneeId"), assigneeId));
-        }
-        return taskRepository.findAll(spec, pageable);
+        requireProject(filter.projectId());
+        return taskRepository.findAll(TaskSpecs.of(filter, LocalDate.now()), pageable);
     }
 
+    /** Tarefas atribuídas a um usuário, de todos os projetos do tenant (o filtro já traz o assignee). */
     @Transactional(readOnly = true)
-    public Page<Task> listAssignedTo(UUID userId, TaskStatus status, Pageable pageable) {
+    public Page<Task> listAssigned(TaskSpecs.Filter filter, Pageable pageable) {
         TenantContext.requireTenantId();
-        Specification<Task> spec = (root, query, cb) -> cb.equal(root.get("assigneeId"), userId);
-        if (status != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
-        }
-        return taskRepository.findAll(spec, pageable);
+        return taskRepository.findAll(TaskSpecs.of(filter, LocalDate.now()), pageable);
     }
 
     @Transactional(readOnly = true)
