@@ -49,7 +49,8 @@ public class ProjectService {
     @Transactional
     public Project create(AuthenticatedUser actor, ProjectDtos.ProjectRequest request) {
         TenantContext.requireTenantId();
-        planLimits.checkCanAddProject(currentTenant.require(), projectRepository.count());
+        // trava o tenant: duas criações simultâneas não passam juntas pelo limite do plano
+        planLimits.checkCanAddProject(currentTenant.requireForUpdate(), projectRepository.count());
 
         Project project = new Project();
         project.setName(request.name());
