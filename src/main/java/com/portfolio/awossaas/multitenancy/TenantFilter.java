@@ -2,7 +2,7 @@ package com.portfolio.awossaas.multitenancy;
 
 import com.portfolio.awossaas.security.AuthenticatedUser;
 import com.portfolio.awossaas.tenant.Tenant;
-import com.portfolio.awossaas.tenant.TenantRepository;
+import com.portfolio.awossaas.tenant.TenantDirectory;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,10 +31,10 @@ public class TenantFilter extends OncePerRequestFilter {
 
     public static final String TENANT_HEADER = "X-Tenant-ID";
 
-    private final TenantRepository tenantRepository;
+    private final TenantDirectory tenantDirectory;
 
-    public TenantFilter(TenantRepository tenantRepository) {
-        this.tenantRepository = tenantRepository;
+    public TenantFilter(TenantDirectory tenantDirectory) {
+        this.tenantDirectory = tenantDirectory;
     }
 
     @Override
@@ -55,7 +55,7 @@ public class TenantFilter extends OncePerRequestFilter {
                 }
 
                 if (slug != null) {
-                    Optional<Tenant> tenant = tenantRepository.findBySlug(slug);
+                    Optional<Tenant> tenant = tenantDirectory.findBySlug(slug);
                     if (tenant.isEmpty()) {
                         reject(response, HttpStatus.NOT_FOUND, "Tenant not found");
                         return;
