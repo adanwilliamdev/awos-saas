@@ -19,6 +19,7 @@ import java.util.UUID;
 @Service
 public class JwtService {
 
+    private static final String ISSUER = "awos-saas";
     private static final String CLAIM_USERNAME = "username";
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TENANT_ID = "tenant_id";
@@ -30,7 +31,8 @@ public class JwtService {
     public JwtService(JwtProperties properties) {
         byte[] secret = properties.secret() == null ? new byte[0] : properties.secret().getBytes(StandardCharsets.UTF_8);
         if (secret.length < 32) {
-            throw new IllegalStateException("app.security.jwt.secret must have at least 32 bytes (HS256)");
+            throw new IllegalStateException(
+                    "app.security.jwt.secret must have at least 32 bytes (HS256). Set the JWT_SECRET environment variable.");
         }
         this.key = Keys.hmacShaKeyFor(secret);
         this.expiration = properties.expiration();
@@ -40,6 +42,7 @@ public class JwtService {
     public String generate(User user, Tenant tenant) {
         Instant now = Instant.now();
         var builder = Jwts.builder()
+                .issuer(ISSUER)
                 .subject(user.getId().toString())
                 .claim(CLAIM_USERNAME, user.getUsername())
                 .claim(CLAIM_ROLE, user.getRole().name())
@@ -54,7 +57,7 @@ public class JwtService {
 
     /** @throws JwtException token inválido, expirado ou adulterado */
     public AuthenticatedUser parse(String token) {
-        Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+        Claims claims = Jwts.parser().verifyWith(key).requireIssuer(ISSUER).build().parseSignedClaims(token).getPayload();
         try {
             String tenantId = claims.get(CLAIM_TENANT_ID, String.class);
             return new AuthenticatedUser(
