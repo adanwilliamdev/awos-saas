@@ -26,17 +26,20 @@ public class TenantService {
     private final TenantSchemaProvisioner provisioner;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
+    private final TenantDirectory directory;
 
     public TenantService(TenantRepository tenantRepository,
                          UserRepository userRepository,
                          TenantSchemaProvisioner provisioner,
                          PasswordEncoder passwordEncoder,
-                         PlatformTransactionManager transactionManager) {
+                         PlatformTransactionManager transactionManager,
+                         TenantDirectory directory) {
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.provisioner = provisioner;
         this.passwordEncoder = passwordEncoder;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.directory = directory;
     }
 
     /**
@@ -82,11 +85,26 @@ public class TenantService {
         return tenantRepository.findAllByOrderByCreatedAtAsc();
     }
 
-    @Transactional
+    /** Invalida o cache só DEPOIS do commit, para que ninguém recarregue o valor antigo no meio. */
     public Tenant setActive(UUID tenantId, boolean active) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> ApiException.notFound("Tenant not found"));
-        tenant.setActive(active);
+        Tenant tenant = transactionTemplate.execute(status -> {
+            Tenant t = tenantRepository.findById(tenantId)
+                    .orElseThrow(() -> ApiException.notFound("Tenant not found"));
+            t.setActive(active);
+            return t;
+        });
+        directory.invalidate(tenant.getSlug());
+        return tenant;
+    }
+
+    public Tenant setPlan(UUID tenantId, Plan plan) {
+        Tenant tenant = transactionTemplate.execute(status -> {
+            Tenant t = tenantRepository.findById(tenantId)
+                    .orElseThrow(() -> ApiException.notFound("Tenant not found"));
+            t.setPlan(plan);
+            return t;
+        });
+        directory.invalidate(tenant.getSlug());
         return tenant;
     }
 }
