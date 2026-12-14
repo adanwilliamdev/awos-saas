@@ -1,9 +1,15 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
+# O Maven Central limita requisições por IP (429) em redes compartilhadas, como os runners de CI.
+# Tenta de novo com espera crescente; o que já foi baixado fica em ~/.m2, então cada tentativa avança.
+RUN n=0; until mvn -B dependency:go-offline; do \
+      n=$((n+1)); [ "$n" -ge 5 ] && exit 1; echo "Maven falhou, tentativa $n/5"; sleep $((n*20)); \
+    done
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN n=0; until mvn -B clean package -DskipTests; do \
+      n=$((n+1)); [ "$n" -ge 5 ] && exit 1; echo "Maven falhou, tentativa $n/5"; sleep $((n*20)); \
+    done
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
