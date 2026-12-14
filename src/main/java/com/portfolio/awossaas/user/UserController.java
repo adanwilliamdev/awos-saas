@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,6 +37,13 @@ public class UserController {
     @GetMapping
     public List<UserDtos.UserResponse> list(@AuthenticationPrincipal AuthenticatedUser actor) {
         return userService.list(actor).stream().map(UserDtos.UserResponse::from).toList();
+    }
+
+    @PatchMapping("/{id}")
+    public UserDtos.UserResponse update(@AuthenticationPrincipal AuthenticatedUser actor,
+                                        @PathVariable UUID id,
+                                        @Valid @RequestBody UserDtos.UpdateUserRequest request) {
+        return UserDtos.UserResponse.from(userService.update(actor, id, request));
     }
 
     @DeleteMapping("/{id}")
