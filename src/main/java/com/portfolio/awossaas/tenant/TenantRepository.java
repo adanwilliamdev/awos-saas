@@ -10,6 +10,8 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
 
     Optional<Tenant> findBySlug(String slug);
 
+    Optional<Tenant> findBySchemaName(String schemaName);
+
     boolean existsBySlug(String slug);
 
     List<Tenant> findAllByOrderByCreatedAtAsc();
