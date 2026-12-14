@@ -37,9 +37,12 @@ management:
 app:
   security:
     jwt:
-      # Mínimo 32 caracteres. SEMPRE sobrescreva em produção (env JWT_SECRET).
-      secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
-      expiration: 60m
+      # Mínimo 32 caracteres, SEM valor padrão: a aplicação não sobe sem JWT_SECRET.
+      # Para desenvolvimento local use o profile "dev" (application-dev.yml).
+      secret: ${JWT_SECRET:}
+      # Curto de propósito: o access token não é revogável e carrega o papel do usuário.
+      # Mudanças de papel / desabilitação só valem para ele depois que expira; o refresh renova.
+      expiration: 15m
     refresh-token:
       # Rotacionado a cada uso; reutilizar um token já usado revoga todas as sessões do usuário.
       expiration: 14d
@@ -48,6 +51,14 @@ app:
     migrate-on-startup: true
     # Cache do lookup de tenant feito a cada requisição (0s desliga).
     cache-ttl: 5s
+  rate-limit:
+    # Limite por IP (em memória, por instância) nos endpoints públicos de autenticação.
+    # Atrás de proxy/load balancer configure server.forward-headers-strategy=native,
+    # senão todos os clientes aparecem com o IP do proxy.
+    enabled: true
+    login-per-minute: 10
+    refresh-per-minute: 30
+    register-per-hour: 5
   bootstrap:
     # Se preenchidos e ainda não houver PLATFORM_ADMIN, ele é criado no boot.
     admin-username: ${BOOTSTRAP_ADMIN_USERNAME:}
