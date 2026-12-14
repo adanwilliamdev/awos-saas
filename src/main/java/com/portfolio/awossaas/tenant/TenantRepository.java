@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,9 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
     Optional<Tenant> findBySchemaName(String schemaName);
 
     boolean existsBySlug(String slug);
+
+    /** Reservas de slug que nunca viraram tenant ativo (cadastro interrompido). */
+    List<Tenant> findAllByProvisioningTrueAndCreatedAtBefore(Instant cutoff);
 
     List<Tenant> findAllByOrderByCreatedAtAsc();
 
