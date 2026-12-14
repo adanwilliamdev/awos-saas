@@ -103,7 +103,7 @@ Os planos possuem limites de usuários e projetos por organização.
 
 - O plano FREE é atribuído automaticamente durante o cadastro.
 - Somente o `PLATFORM_ADMIN` pode alterar o plano de um tenant.
-- O sistema verifica os limites antes de permitir novas operações.
+- O sistema verifica os limites antes de permitir novas operações. A verificação trava a linha do tenant (`SELECT ... FOR UPDATE`) até o fim da transação, então requisições simultâneas não ultrapassam o limite.
 - Ao ultrapassar um limite, a API retorna HTTP `402 Payment Required`.
 
 Os limites são centralizados no enum `Plan`.
@@ -170,8 +170,11 @@ Características:
 ### Executar com Docker Compose
 
 ```bash
+cp .env.example .env     # preencha JWT_SECRET (mín. 32 caracteres) e a senha do admin (mín. 12)
 docker compose up --build
 ```
+
+O Compose não sobe sem `JWT_SECRET`, `BOOTSTRAP_ADMIN_USERNAME` e `BOOTSTRAP_ADMIN_PASSWORD`: não há segredo nem senha padrão. O Postgres só é publicado em `127.0.0.1`.
 
 A aplicação ficará disponível em:
 
@@ -193,22 +196,25 @@ docker compose up db -d
 Execute a aplicação:
 
 ```bash
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+O profile `dev` (`application-dev.yml`) traz um segredo JWT e um admin `root` apenas para desenvolvimento local. Sem ele a aplicação exige `JWT_SECRET`. Nunca use `dev` em um ambiente acessível por terceiros.
 
 No Windows:
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 ### Variáveis de ambiente
 
 | Variável | Descrição |
 |---|---|
-| `JWT_SECRET` | Chave de assinatura JWT (mínimo de 32 caracteres) |
+| `JWT_SECRET` | **Obrigatória.** Chave de assinatura JWT (mínimo de 32 caracteres) |
 | `BOOTSTRAP_ADMIN_USERNAME` | Usuário inicial do administrador da plataforma |
-| `BOOTSTRAP_ADMIN_PASSWORD` | Senha inicial do administrador |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Senha inicial do administrador (mínimo de 12 caracteres) |
+| `app.rate-limit.*` | `enabled`, `login-per-minute` (10), `refresh-per-minute` (30), `register-per-hour` (5), por IP |
 | `app.tenants.cache-ttl` | Tempo de vida do cache de tenants |
 
 ## 🔌 Endpoints da API
@@ -240,8 +246,9 @@ No Windows:
 |---|---|---|
 | GET | `/api/projects` | Listagem paginada |
 | POST | `/api/projects` | Criação de projeto |
-| PUT | `/api/projects` | Atualização de projeto |
-| DELETE | `/api/projects` | Remoção de projeto |
+| GET | `/api/projects/{id}` | Detalhes do projeto |
+| PUT | `/api/projects/{id}` | Atualização de projeto |
+| DELETE | `/api/projects/{id}` | Remoção de projeto |
 
 ### Tarefas
 
@@ -290,6 +297,8 @@ Execute a suíte de testes:
 | `PlanTest` | Regras e limites dos planos |
 | `TenantIsolationTest` | Isolamento entre tenants e proteção contra troca indevida de contexto |
 | `AwosApplicationTests` | RBAC e desativação de tenants |
+| `ConcurrencyTest` | Cadastro simultâneo do mesmo slug e limites de plano sob concorrência |
+| `RateLimitFilterTest` | Limites por IP, janela e `Retry-After` |
 | `SaasFeaturesTest` | Sessões, refresh tokens, tarefas, auditoria, limites e paginação |
 
 Os testes de integração utilizam **Testcontainers**, exigindo Docker em execução.
@@ -300,11 +309,12 @@ O projeto contempla algumas decisões arquiteturais importantes e também docume
 
 - **Pool de conexões:** o HikariCP é compartilhado. O `search_path` precisa ser restaurado corretamente ao devolver cada conexão ao pool.
 - **Cache distribuído:** o `TenantDirectory` mantém cache local por instância. Com múltiplas réplicas, a desativação de um tenant pode levar até o TTL configurado para se propagar. O cache pode ser desabilitado com `0s`.
-- **Concorrência nos limites:** a verificação de limites por contagem seguida de inserção pode permitir ultrapassagens em operações simultâneas. Uma alternativa é utilizar `SELECT ... FOR UPDATE` na linha do tenant.
+- **Concorrência nos limites:** a contagem e a inserção ocorrem sob lock da linha do tenant (`SELECT ... FOR UPDATE`). Criações simultâneas do mesmo tenant são serializadas; tenants diferentes não se bloqueiam.
+- **Cadastro de tenant:** o slug é reservado por um `INSERT` (constraint `UNIQUE`) antes de criar o schema (`provisioning=true`). Só quem reservou cria ou remove o schema. Se o processo morrer entre a reserva e a ativação, a linha fica como `provisioning=true` e o slug continua ocupado até alguém removê-la.
 - **Migrations:** executar migrations de todos os tenants durante o boot é adequado para ambientes menores. Em cenários com centenas de tenants, recomenda-se migrar por meio de um job.
-- **Revogação de access tokens:** JWTs já emitidos continuam válidos até expirarem. O tempo de expiração deve ser ajustado conforme a necessidade de segurança.
+- **Revogação de access tokens:** JWTs já emitidos continuam válidos (com o papel antigo) até expirarem. O padrão é de 15 minutos; reduza ou adicione uma verificação de versão do token se precisar de efeito imediato.
 - **Renovação simultânea:** duas requisições utilizando o mesmo refresh token podem ser interpretadas como reutilização indevida. Os clientes precisam serializar as renovações.
-- **Rate limiting:** o login e o cadastro de tenants ainda precisam de proteção contra excesso de requisições.
+- **Rate limiting:** login, refresh e cadastro de tenant têm limite por IP, mas em memória e por instância (com N réplicas o limite efetivo é N vezes maior). Para um limite global use Redis ou o API gateway. Atrás de proxy configure `server.forward-headers-strategy=native`, senão todos os clientes compartilham o IP do proxy.
 
 ## 🎯 Objetivo do projeto
 
