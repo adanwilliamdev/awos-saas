@@ -5,9 +5,10 @@ services:
     environment:
       POSTGRES_DB: saas_db
       POSTGRES_USER: saas_user
-      POSTGRES_PASSWORD: saas_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saas_password}
     ports:
-      - "5432:5432"
+      # Só na máquina local: o banco nunca deve ficar exposto na rede.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,13 +25,13 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/saas_db
       SPRING_DATASOURCE_USERNAME: saas_user
-      SPRING_DATASOURCE_PASSWORD: saas_password
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-saas_password}
       SPRING_PROFILES_ACTIVE: docker
-      # Troque em qualquer ambiente real (mín. 32 caracteres)
-      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-dev-only-secret-change-me}
+      # Sem valor padrão de propósito: copie .env.example para .env e preencha.
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env (mínimo de 32 caracteres)}
       # Primeiro administrador da plataforma (criado só se ainda não existir nenhum)
-      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-root}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-change-me-please}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:?Defina BOOTSTRAP_ADMIN_USERNAME no arquivo .env}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Defina BOOTSTRAP_ADMIN_PASSWORD no arquivo .env (mínimo de 12 caracteres)}
     depends_on:
       db:
         condition: service_healthy
