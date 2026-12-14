@@ -40,7 +40,8 @@ public class UserService {
             throw ApiException.conflict("Username already in use");
         }
         UUID tenantId = requireTenantId(actor);
-        Tenant tenant = tenantRepository.findById(tenantId)
+        // trava o tenant: duas criações simultâneas não passam juntas pelo limite do plano
+        Tenant tenant = tenantRepository.findByIdForUpdate(tenantId)
                 .orElseThrow(() -> ApiException.notFound("Tenant not found"));
         planLimits.checkCanAddUser(tenant, userRepository.countByTenantId(tenantId));
 
