@@ -1,0 +1,9 @@
+# Somente para desenvolvimento local: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+# NUNCA use este profile em um ambiente acessível por terceiros (segredo e senha são públicos).
+app:
+  security:
+    jwt:
+      secret: dev-only-secret-change-me-dev-only-secret-change-me
+  bootstrap:
+    admin-username: root
+    admin-password: dev-admin-password-123
