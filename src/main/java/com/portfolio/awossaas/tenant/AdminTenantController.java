@@ -30,4 +30,10 @@ public class AdminTenantController {
                                                   @Valid @RequestBody TenantDtos.UpdateTenantStatusRequest request) {
         return TenantDtos.TenantResponse.from(tenantService.setActive(id, request.active()));
     }
+
+    @PatchMapping("/{id}/plan")
+    public TenantDtos.TenantResponse updatePlan(@PathVariable UUID id,
+                                                @Valid @RequestBody TenantDtos.UpdateTenantPlanRequest request) {
+        return TenantDtos.TenantResponse.from(tenantService.setPlan(id, request.plan()));
+    }
 }
