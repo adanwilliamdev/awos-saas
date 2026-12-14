@@ -1,8 +1,11 @@
 package com.portfolio.awossaas.project;
 
+import com.portfolio.awossaas.common.PageResponse;
+import com.portfolio.awossaas.common.Paging;
 import com.portfolio.awossaas.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,10 +15,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -26,8 +29,11 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @GetMapping
-    public List<ProjectDtos.ProjectResponse> list() {
-        return projectService.list().stream().map(ProjectDtos.ProjectResponse::from).toList();
+    public PageResponse<ProjectDtos.ProjectResponse> list(@RequestParam(required = false) ProjectStatus status,
+                                                          @RequestParam(defaultValue = "0") int page,
+                                                          @RequestParam(defaultValue = "20") int size) {
+        var pageable = Paging.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return PageResponse.from(projectService.list(status, pageable), ProjectDtos.ProjectResponse::from);
     }
 
     @GetMapping("/{id}")
@@ -43,14 +49,15 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    public ProjectDtos.ProjectResponse update(@PathVariable UUID id,
+    public ProjectDtos.ProjectResponse update(@AuthenticationPrincipal AuthenticatedUser actor,
+                                              @PathVariable UUID id,
                                               @Valid @RequestBody ProjectDtos.ProjectRequest request) {
-        return ProjectDtos.ProjectResponse.from(projectService.update(id, request));
+        return ProjectDtos.ProjectResponse.from(projectService.update(actor, id, request));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID id) {
-        projectService.delete(id);
+    public void delete(@AuthenticationPrincipal AuthenticatedUser actor, @PathVariable UUID id) {
+        projectService.delete(actor, id);
     }
 }
