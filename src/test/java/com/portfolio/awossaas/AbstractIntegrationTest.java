@@ -10,7 +10,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
                 "app.bootstrap.admin-username=root",
-                "app.bootstrap.admin-password=root-password-123"
+                "app.bootstrap.admin-password=root-password-123",
+                // o segredo não tem mais valor padrão na aplicação
+                "app.security.jwt.secret=integration-test-secret-integration-test-secret",
+                // os testes criam dezenas de tenants/logins do mesmo IP; o filtro tem teste próprio
+                "app.rate-limit.enabled=false"
         })
 public abstract class AbstractIntegrationTest {
 
