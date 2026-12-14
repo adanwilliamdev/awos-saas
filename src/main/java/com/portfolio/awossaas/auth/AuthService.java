@@ -1,6 +1,7 @@
 package com.portfolio.awossaas.auth;
 
 import com.portfolio.awossaas.common.ApiException;
+import com.portfolio.awossaas.security.AuthenticatedUser;
 import com.portfolio.awossaas.security.JwtService;
 import com.portfolio.awossaas.tenant.Tenant;
 import com.portfolio.awossaas.tenant.TenantDtos;
@@ -11,6 +12,7 @@ import com.portfolio.awossaas.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +25,7 @@ public class AuthService {
     private final TenantService tenantService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     public AuthDtos.TokenResponse login(AuthDtos.LoginRequest request) {
         User user = userRepository.findByUsername(request.username())
@@ -30,28 +33,61 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw ApiException.unauthorized(INVALID_CREDENTIALS);
         }
-        if (!user.isEnabled()) {
-            throw ApiException.forbidden("User is disabled");
-        }
-        Tenant tenant = null;
-        if (user.getTenantId() != null) {
-            tenant = tenantRepository.findById(user.getTenantId())
-                    .orElseThrow(() -> ApiException.forbidden("Tenant not found"));
-            if (!tenant.isActive()) {
-                throw ApiException.forbidden("Tenant is disabled");
-            }
-        }
-        return token(user, tenant);
+        Tenant tenant = requireActive(user);
+        return token(user, tenant, refreshTokenService.issue(user.getId()));
     }
 
     public AuthDtos.TokenResponse registerTenant(TenantDtos.RegisterTenantRequest request) {
         TenantService.Registration registration = tenantService.register(request);
-        return token(registration.admin(), registration.tenant());
+        return token(registration.admin(), registration.tenant(),
+                refreshTokenService.issue(registration.admin().getId()));
     }
 
-    private AuthDtos.TokenResponse token(User user, Tenant tenant) {
+    /** Troca um refresh token válido por um novo par (rotação). Reavalia usuário e tenant. */
+    public AuthDtos.TokenResponse refresh(AuthDtos.RefreshRequest request) {
+        RefreshTokenService.Rotation rotation = refreshTokenService.rotate(request.refreshToken());
+        User user = userRepository.findById(rotation.userId())
+                .orElseThrow(() -> ApiException.unauthorized("Invalid or expired refresh token"));
+        Tenant tenant = requireActive(user);
+        return token(user, tenant, rotation.refreshToken());
+    }
+
+    public void logout(AuthDtos.RefreshRequest request) {
+        refreshTokenService.revoke(request.refreshToken());
+    }
+
+    /** Troca a senha e derruba todas as sessões (refresh tokens) do usuário. */
+    @Transactional
+    public void changePassword(AuthenticatedUser actor, AuthDtos.ChangePasswordRequest request) {
+        User user = userRepository.findById(actor.userId())
+                .orElseThrow(() -> ApiException.notFound("User not found"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+            throw ApiException.badRequest("Current password is incorrect");
+        }
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        refreshTokenService.revokeAll(user.getId());
+    }
+
+    /** @return o tenant do usuário (null para PLATFORM_ADMIN) depois de validar usuário e tenant. */
+    private Tenant requireActive(User user) {
+        if (!user.isEnabled()) {
+            throw ApiException.forbidden("User is disabled");
+        }
+        if (user.getTenantId() == null) {
+            return null;
+        }
+        Tenant tenant = tenantRepository.findById(user.getTenantId())
+                .orElseThrow(() -> ApiException.forbidden("Tenant not found"));
+        if (!tenant.isActive()) {
+            throw ApiException.forbidden("Tenant is disabled");
+        }
+        return tenant;
+    }
+
+    private AuthDtos.TokenResponse token(User user, Tenant tenant, String refreshToken) {
         return new AuthDtos.TokenResponse(
                 jwtService.generate(user, tenant),
+                refreshToken,
                 "Bearer",
                 jwtService.expiresInSeconds(),
                 user.getRole(),
