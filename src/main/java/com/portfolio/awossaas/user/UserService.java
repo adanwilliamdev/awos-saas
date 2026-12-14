@@ -1,7 +1,13 @@
 package com.portfolio.awossaas.user;
 
+import com.portfolio.awossaas.audit.AuditAction;
+import com.portfolio.awossaas.audit.AuditService;
+import com.portfolio.awossaas.auth.RefreshTokenService;
 import com.portfolio.awossaas.common.ApiException;
 import com.portfolio.awossaas.security.AuthenticatedUser;
+import com.portfolio.awossaas.tenant.PlanLimits;
+import com.portfolio.awossaas.tenant.Tenant;
+import com.portfolio.awossaas.tenant.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,8 +21,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserService {
 
+    private static final String ENTITY = "USER";
+
     private final UserRepository userRepository;
+    private final TenantRepository tenantRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PlanLimits planLimits;
+    private final RefreshTokenService refreshTokenService;
+    private final AuditService auditService;
 
     @Transactional
     public User create(AuthenticatedUser actor, UserDtos.CreateUserRequest request) {
@@ -27,17 +39,58 @@ public class UserService {
         if (userRepository.existsByUsername(request.username())) {
             throw ApiException.conflict("Username already in use");
         }
+        UUID tenantId = requireTenantId(actor);
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> ApiException.notFound("Tenant not found"));
+        planLimits.checkCanAddUser(tenant, userRepository.countByTenantId(tenantId));
+
         User user = new User();
         user.setUsername(request.username());
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setRole(role);
-        user.setTenantId(requireTenantId(actor));
-        return userRepository.save(user);
+        user.setTenantId(tenantId);
+        user = userRepository.save(user);
+        auditService.record(actor, AuditAction.CREATE, ENTITY, user.getId(),
+                user.getUsername() + " (" + user.getRole() + ")");
+        return user;
     }
 
     @Transactional(readOnly = true)
     public List<User> list(AuthenticatedUser actor) {
         return userRepository.findAllByTenantIdOrderByCreatedAtAsc(requireTenantId(actor));
+    }
+
+    @Transactional(readOnly = true)
+    public long count(UUID tenantId) {
+        return userRepository.countByTenantId(tenantId);
+    }
+
+    /** Muda papel e/ou habilitação. Desabilitar derruba os refresh tokens do usuário. */
+    @Transactional
+    public User update(AuthenticatedUser actor, UUID userId, UserDtos.UpdateUserRequest request) {
+        if (actor.userId().equals(userId)) {
+            throw ApiException.badRequest("You cannot change your own role or status");
+        }
+        if (request.role() == Role.PLATFORM_ADMIN) {
+            throw ApiException.badRequest("Role not allowed: " + request.role());
+        }
+        User user = userRepository.findByIdAndTenantId(userId, requireTenantId(actor))
+                .orElseThrow(() -> ApiException.notFound("User not found"));
+
+        StringBuilder changes = new StringBuilder(user.getUsername());
+        if (request.role() != null && request.role() != user.getRole()) {
+            changes.append(": role ").append(user.getRole()).append(" -> ").append(request.role());
+            user.setRole(request.role());
+        }
+        if (request.enabled() != null && request.enabled() != user.isEnabled()) {
+            changes.append(": enabled ").append(user.isEnabled()).append(" -> ").append(request.enabled());
+            user.setEnabled(request.enabled());
+            if (!request.enabled()) {
+                refreshTokenService.revokeAll(user.getId());
+            }
+        }
+        auditService.record(actor, AuditAction.UPDATE, ENTITY, user.getId(), changes.toString());
+        return user;
     }
 
     @Transactional
@@ -48,6 +101,7 @@ public class UserService {
         User user = userRepository.findByIdAndTenantId(userId, requireTenantId(actor))
                 .orElseThrow(() -> ApiException.notFound("User not found"));
         userRepository.delete(user);
+        auditService.record(actor, AuditAction.DELETE, ENTITY, userId, user.getUsername());
     }
 
     private static UUID requireTenantId(AuthenticatedUser actor) {
