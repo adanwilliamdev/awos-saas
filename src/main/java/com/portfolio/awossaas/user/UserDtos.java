@@ -19,6 +19,10 @@ public final class UserDtos {
             Role role) {
     }
 
+    /** PATCH parcial: campos nulos não mudam. */
+    public record UpdateUserRequest(Role role, Boolean enabled) {
+    }
+
     public record UserResponse(UUID id, String username, Role role, boolean enabled, Instant createdAt) {
         public static UserResponse from(User u) {
             return new UserResponse(u.getId(), u.getUsername(), u.getRole(), u.isEnabled(), u.getCreatedAt());
