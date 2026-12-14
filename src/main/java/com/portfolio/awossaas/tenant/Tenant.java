@@ -43,6 +43,10 @@ public class Tenant {
     @Column(nullable = false, length = 20)
     private Plan plan = Plan.FREE;
 
+    /** true enquanto o onboarding ainda está criando o schema e o primeiro admin. */
+    @Column(nullable = false)
+    private boolean provisioning = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
