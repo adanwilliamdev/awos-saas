@@ -5,6 +5,7 @@ import com.portfolio.awossaas.user.Role;
 import com.portfolio.awossaas.user.User;
 import com.portfolio.awossaas.user.UserRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,11 +44,19 @@ public class TenantService {
     }
 
     /**
-     * Onboarding self-service: cria o schema do tenant, o registro em public.tenants e o
-     * primeiro TENANT_ADMIN. DDL no PostgreSQL/Flyway não participa da transação JPA, então
-     * se algo falhar depois de criar o schema, ele é removido (compensação).
+     * Onboarding self-service em três passos, para que SÓ QUEM RESERVOU O SLUG mexa no schema:
+     * <ol>
+     *   <li>reserva o slug com um INSERT em public.tenants (active=false, provisioning=true); a
+     *       constraint UNIQUE decide o vencedor quando há cadastros simultâneos;</li>
+     *   <li>cria o schema e roda as migrations;</li>
+     *   <li>cria o primeiro TENANT_ADMIN e ativa o tenant, na mesma transação.</li>
+     * </ol>
+     * DDL no PostgreSQL/Flyway não participa da transação JPA, então se algo falhar depois da
+     * reserva o schema é removido e a reserva liberada (compensação). Quem perde a corrida pela
+     * reserva recebe 409 e nunca chega a tocar no schema do vencedor.
      */
     public Registration register(TenantDtos.RegisterTenantRequest request) {
+        // atalhos para dar o 409 sem custo; a garantia real é a constraint UNIQUE
         if (tenantRepository.existsBySlug(request.slug())) {
             throw ApiException.conflict("Tenant slug already in use");
         }
@@ -56,27 +65,59 @@ public class TenantService {
         }
 
         String schema = TenantSchemas.schemaFor(request.slug());
-        provisioner.migrate(schema);
+        Tenant reserved = reserveSlug(request, schema);
+        try {
+            provisioner.migrate(schema);
+            return transactionTemplate.execute(status -> activate(reserved.getId(), request));
+        } catch (DataIntegrityViolationException e) {
+            // o único conflito possível aqui é o username (outro cadastro ganhou a corrida)
+            abortProvisioning(reserved, e);
+            throw ApiException.conflict("Username already in use");
+        } catch (RuntimeException e) {
+            abortProvisioning(reserved, e);
+            throw e;
+        }
+    }
+
+    private Tenant reserveSlug(TenantDtos.RegisterTenantRequest request, String schema) {
         try {
             return transactionTemplate.execute(status -> {
                 Tenant tenant = new Tenant();
                 tenant.setName(request.tenantName());
                 tenant.setSlug(request.slug());
                 tenant.setSchemaName(schema);
-                tenant = tenantRepository.save(tenant);
-
-                User admin = new User();
-                admin.setUsername(request.adminUsername());
-                admin.setPassword(passwordEncoder.encode(request.adminPassword()));
-                admin.setRole(Role.TENANT_ADMIN);
-                admin.setTenantId(tenant.getId());
-                admin = userRepository.save(admin);
-                return new Registration(tenant, admin);
+                tenant.setActive(false);
+                tenant.setProvisioning(true);
+                return tenantRepository.saveAndFlush(tenant);
             });
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("Tenant slug already in use");
+        }
+    }
+
+    private Registration activate(UUID tenantId, TenantDtos.RegisterTenantRequest request) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> ApiException.notFound("Tenant not found"));
+        User admin = new User();
+        admin.setUsername(request.adminUsername());
+        admin.setPassword(passwordEncoder.encode(request.adminPassword()));
+        admin.setRole(Role.TENANT_ADMIN);
+        admin.setTenantId(tenant.getId());
+        admin = userRepository.saveAndFlush(admin);
+        tenant.setProvisioning(false);
+        tenant.setActive(true);
+        return new Registration(tenant, admin);
+    }
+
+    /** Só é chamado por quem reservou o slug: remove o schema criado e libera a reserva. */
+    private void abortProvisioning(Tenant reserved, Exception cause) {
+        log.error("Tenant registration failed, dropping schema [{}]", reserved.getSchemaName(), cause);
+        provisioner.drop(reserved.getSchemaName());
+        try {
+            transactionTemplate.executeWithoutResult(status -> tenantRepository.deleteById(reserved.getId()));
         } catch (RuntimeException e) {
-            log.error("Tenant registration failed, dropping schema [{}]", schema, e);
-            provisioner.drop(schema);
-            throw e;
+            log.error("Could not release slug reservation [{}]; remove the row from public.tenants manually",
+                    reserved.getSlug(), e);
         }
     }
 
@@ -90,6 +131,9 @@ public class TenantService {
         Tenant tenant = transactionTemplate.execute(status -> {
             Tenant t = tenantRepository.findById(tenantId)
                     .orElseThrow(() -> ApiException.notFound("Tenant not found"));
+            if (t.isProvisioning()) {
+                throw ApiException.conflict("Tenant is still being provisioned");
+            }
             t.setActive(active);
             return t;
         });
