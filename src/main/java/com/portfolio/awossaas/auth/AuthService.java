@@ -14,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -27,9 +29,25 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
 
+    /** Hash bcrypt descartável (mesmo custo dos reais), criado uma vez sob demanda. */
+    private volatile String dummyHash;
+
+    private String dummyHash() {
+        String hash = dummyHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode(UUID.randomUUID().toString());
+            dummyHash = hash;
+        }
+        return hash;
+    }
+
     public AuthDtos.TokenResponse login(AuthDtos.LoginRequest request) {
-        User user = userRepository.findByUsername(request.username())
-                .orElseThrow(() -> ApiException.unauthorized(INVALID_CREDENTIALS));
+        User user = userRepository.findByUsername(request.username()).orElse(null);
+        if (user == null) {
+            // gasta o mesmo tempo de um bcrypt real: o tempo de resposta não revela se o usuário existe
+            passwordEncoder.matches(request.password(), dummyHash());
+            throw ApiException.unauthorized(INVALID_CREDENTIALS);
+        }
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw ApiException.unauthorized(INVALID_CREDENTIALS);
         }
