@@ -40,9 +40,14 @@ app:
       # Mínimo 32 caracteres. SEMPRE sobrescreva em produção (env JWT_SECRET).
       secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
       expiration: 60m
+    refresh-token:
+      # Rotacionado a cada uso; reutilizar um token já usado revoga todas as sessões do usuário.
+      expiration: 14d
   tenants:
     # Aplica db/tenant/* em todos os schemas existentes quando a aplicação sobe.
     migrate-on-startup: true
+    # Cache do lookup de tenant feito a cada requisição (0s desliga).
+    cache-ttl: 5s
   bootstrap:
     # Se preenchidos e ainda não houver PLATFORM_ADMIN, ele é criado no boot.
     admin-username: ${BOOTSTRAP_ADMIN_USERNAME:}
