@@ -73,4 +73,19 @@ class JwtServiceTest {
         assertThatThrownBy(() -> new JwtService(new JwtProperties("short", Duration.ofMinutes(1))))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void tokenFromAnotherIssuerIsRejectedEvenWithTheSameKey() {
+        String foreign = io.jsonwebtoken.Jwts.builder()
+                .issuer("someone-else")
+                .subject(UUID.randomUUID().toString())
+                .claim("username", "maria")
+                .claim("role", "MEMBER")
+                .expiration(java.util.Date.from(java.time.Instant.now().plusSeconds(60)))
+                .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+                        SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThatThrownBy(() -> service.parse(foreign)).isInstanceOf(JwtException.class);
+    }
 }
