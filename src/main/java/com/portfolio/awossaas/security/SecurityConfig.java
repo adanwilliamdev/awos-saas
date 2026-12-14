@@ -35,6 +35,10 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
+                        // Quando uma regra nega o acesso, o container faz um "error dispatch" para /error. Essa
+                        // segunda passada chega sem o JWT (o filtro não roda em error dispatch) e, se /error exigisse
+                        // login, o 403 viraria 401. /error só devolve o status, sem detalhes internos.
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasRole("PLATFORM_ADMIN")
