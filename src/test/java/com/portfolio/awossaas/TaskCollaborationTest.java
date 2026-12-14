@@ -63,7 +63,7 @@ class TaskCollaborationTest extends AbstractIntegrationTest {
                 .doesNotContain("Futura").doesNotContain("Sem prazo");
 
         // prazo anterior a uma data (tarefas sem prazo ficam de fora)
-        String before = tasks(a.accessToken(), project, "?dueBefore=2100-01-01");
+        String before = tasks(a.accessToken(), project, "?dueBefore=3000-01-01");
         assertThat(before).contains("Atrasada alta").contains("Futura").doesNotContain("Sem prazo");
 
         // busca em título e descrição, sem diferenciar maiúsculas
